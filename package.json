@@ -48,7 +48,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "jest"
+    "test": "jest",
+    "sunum": "expo export --platform web && node tools/serve-web.js",
+    "sunum:ac": "node tools/serve-web.js"
   },
   "private": true,
   "jest": {

@@ -243,7 +243,15 @@ export function TextField({
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  screenContent: { padding: space.lg, gap: space.lg, paddingBottom: space.xl * 2 },
+  // Geniş ekranda (tablet, laptop tarayıcısı) içerik ortada okunabilir genişlikte kalır.
+  screenContent: {
+    padding: space.lg,
+    gap: space.lg,
+    paddingBottom: space.xl * 2,
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
+  },
   demo: {
     flexDirection: 'row',
     alignItems: 'center',

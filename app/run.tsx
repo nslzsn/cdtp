@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   gap: { gap: space.md },
   row: { flexDirection: 'row' },
   cameraCol: { flex: 3, padding: space.lg, gap: space.sm },
-  sideCol: { flex: 2, minWidth: 380 },
+  sideCol: { flex: 2, minWidth: 440 },
   panel: { gap: space.md },
   titleRow: {
     flexDirection: 'row',

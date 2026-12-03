@@ -16,6 +16,18 @@ module.exports = defineConfig([
     },
   },
   {
+    // tools/ altındaki betikler Node.js'te çalışır.
+    files: ['tools/**/*.js'],
+    languageOptions: {
+      globals: {
+        __dirname: 'readonly',
+        process: 'readonly',
+        require: 'readonly',
+        console: 'readonly',
+      },
+    },
+  },
+  {
     // Katman kuralı: src/core saf TypeScript'tir.
     files: ['src/core/**/*.ts'],
     rules: {
