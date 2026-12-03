@@ -1,22 +1,46 @@
+import { distM } from '@/core/geometry';
 import type { Pose } from '@/core/types';
+import { activeCalibration, useCalibration } from '@/stores/calibrationStore';
 
 // GÖRÜNTÜ İŞLEME TASLAĞI (Vision Adapter)
 // Henüz eğitilmiş YOLO modeli olmadığı için şimdilik sabit/varsayılan koordinat üretir.
 // Model (.tflite) hazır olduğunda yalnızca "detectObjectsMock" fonksiyonunun içi doldurulacaktır.
 
 export interface VisionDetection {
-  robotVisible: boolean;      // Kamerada robot görünüyor mu?
-  boxVisible: boolean;        // Kamerada ilaç kutusu görünüyor mu?
-  pose: Pose;                 // Robotun zemin düzlemindeki konumu (xM, yM, yawDeg)
-  boxOffsetM: number;         // İlaç kutusunun robot merkezinden kayma mesafesi (metre)
-  boxOnRobot: boolean;        // İlaç kutusu robotun üzerinde mi (alındı/taşınıyor onayı)?
+  robotVisible: boolean; // Kamerada robot görünüyor mu?
+  boxVisible: boolean;   // Kamerada ilaç kutusu görünüyor mu?
+  pose: Pose;            // Robotun zemin düzlemindeki konumu (xM, yM, yawDeg)
+  boxOffsetM: number;    // İlaç kutusunun robot merkezinden kayma mesafesi (metre)
+  boxOnRobot: boolean;   // İlaç kutusu robotun üzerinde mi (alındı/taşınıyor onayı)?
 }
 
-// 1 pikselin gerçek hayatta kaç metreye denk geldiği (test ortamı kurulunca kalibre edilecek)
-const METERS_PER_PIXEL = 0.0025;
+// Varsayılan ölçek (Henüz kalibrasyon yapılmadıysa veya DLT homografi eklenene kadar kullanılır)
+const DEFAULT_METERS_PER_PIXEL = 0.0025;
+const DEFAULT_FRAME_WIDTH_PX = 640;
+const DEFAULT_FRAME_HEIGHT_PX = 480;
 
 // Kutu ile robot merkezleri arasındaki kabul edilebilir maksimum kayma (metre)
 const MAX_BOX_OFFSET_M = 0.15;
+
+/**
+ * Piksel koordinatını metre cinsinden zemin noktasına çevirir.
+ * Aktif kalibrasyon varsa paralaks (yükseklik) düzeltmesini uygular.
+ */
+function pixelToFloorPose(px: number, py: number): Pose {
+  const cal = activeCalibration(useCalibration.getState().versions);
+
+  // Kalibrasyon yapılmışsa alan genişliğine göre ölçekle, yoksa varsayılanı kullan
+  const scaleX = cal ? cal.rectWidthM / DEFAULT_FRAME_WIDTH_PX : DEFAULT_METERS_PER_PIXEL;
+  const scaleY = cal ? cal.rectHeightM / DEFAULT_FRAME_HEIGHT_PX : DEFAULT_METERS_PER_PIXEL;
+  const k = cal ? cal.parallaxFactor : 1;
+
+  // TODO (Faz 2): geometry.ts içine DLT Homografi eklendiğinde burası matris dönüşümüyle güncellenecek.
+  return {
+    xM: px * scaleX * k,
+    yM: py * scaleY * k,
+    yawDeg: 0,
+  };
+}
 
 /**
  * Kamera karesinden nesneleri bulan fonksiyon.
@@ -34,11 +58,7 @@ export function detectObjectsMock(): {
 }
 
 /**
- * Tespit edilen koordinatlara bakarak:
- * 1) Robot ve kutu görünüyor mu?
- * 2) Robot nerede duruyor (Pose)?
- * 3) İlaç kutusu robotun üzerinde mi?
- * sorularını cevaplar.
+ * Kamera karesini analiz ederek robotun konumunu ve ilaç kutusunun durumunu üretir.
  */
 export function analyzeFrame(): VisionDetection {
   const { robot, box } = detectObjectsMock();
@@ -46,22 +66,15 @@ export function analyzeFrame(): VisionDetection {
   const robotVisible = robot !== null && robot.conf > 0.5;
   const boxVisible = box !== null && box.conf > 0.5;
 
-  // Piksel koordinatını metre cinsinden Pose yapısına çevir
-  const pose: Pose = {
-    xM: robotVisible && robot ? robot.x * METERS_PER_PIXEL : 0,
-    yM: robotVisible && robot ? robot.y * METERS_PER_PIXEL : 0,
-    yawDeg: 0,
-  };
+  const pose: Pose =
+    robotVisible && robot ? pixelToFloorPose(robot.x, robot.y) : { xM: 0, yM: 0, yawDeg: 0 };
 
-  // Robot ile kutu arasındaki mesafeyi (kayma miktarını) hesapla
   let boxOffsetM = 999;
-  if (robotVisible && boxVisible && robot && box) {
-    const dx = (box.x - robot.x) * METERS_PER_PIXEL;
-    const dy = (box.y - robot.y) * METERS_PER_PIXEL;
-    boxOffsetM = Math.hypot(dx, dy);
+  if (robotVisible && boxVisible && robot) {
+    const boxPose = pixelToFloorPose(box.x, box.y);
+    boxOffsetM = distM(pose, boxPose);
   }
 
-  // İkisi de görünüyorsa ve aralarındaki mesafe eşik değerin altındaysa "kutu robotun üstünde" say
   const boxOnRobot = robotVisible && boxVisible && boxOffsetM <= MAX_BOX_OFFSET_M;
 
   return {
